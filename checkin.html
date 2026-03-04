@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meeting Check-In</title>
+  <!-- html5-qrcode library from CDN -->
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: sans-serif;
+      background: #f0f4f8;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+    }
+    h1 { color: #1a73e8; font-size: 1.4rem; margin-bottom: 4px; }
+    #reader {
+      width: 320px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 3px solid #1a73e8;
+      margin-top: 16px;
+    }
+    #status-box {
+      margin-top: 20px;
+      width: 320px;
+      padding: 16px;
+      border-radius: 12px;
+      text-align: center;
+      font-size: 1rem;
+      display: none;
+    }
+    .success { background: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    .error   { background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    .info    { background: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+    #log {
+      margin-top: 16px;
+      width: 320px;
+      max-height: 200px;
+      overflow-y: auto;
+      font-size: 0.8rem;
+      background: #fff;
+      border-radius: 8px;
+      padding: 8px;
+    }
+    .log-entry { border-bottom: 1px solid #eee; padding: 4px 0; }
+  </style>
+</head>
+<body>
+
+<h1>📋 Meeting Check-In</h1>
+<p id="meeting-label" style="color:#555; margin:0;"></p>
+
+<div id="reader"></div>
+<div id="status-box"></div>
+<div id="log"><strong>Check-in Log</strong></div>
+
+<script>
+  // ===================== CONFIG =====================
+  const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxXEm4du1Y-8bygcL_nPiEr-zqZdgW_cP2bQP13vGiPBGfkHJsyRR2ML-OLSACtyoac-g/exec"; // paste your Web App URL here
+  const MEETING_NAME    = "GEH Region Meeting 2026";     // e.g. "Q1 Team Kickoff"
+  // ==================================================
+
+  document.getElementById("meeting-label").textContent = "Meeting: " + MEETING_NAME;
+
+  const checkedIn = new Set(); // prevent duplicate scans in same session
+  const statusBox = document.getElementById("status-box");
+  const logDiv    = document.getElementById("log");
+
+  function showStatus(msg, type) {
+    statusBox.textContent = msg;
+    statusBox.className = type;
+    statusBox.style.display = "block";
+    setTimeout(() => { statusBox.style.display = "none"; }, 4000);
+  }
+
+  function appendLog(id, success) {
+    const now = new Date().toLocaleTimeString("en-HK");
+    const entry = document.createElement("div");
+    entry.className = "log-entry";
+    entry.textContent = `${now}  ${success ? "✅" : "❌"}  ID: ${id}`;
+    logDiv.appendChild(entry);
+    logDiv.scrollTop = logDiv.scrollHeight;
+  }
+
+  function onScanSuccess(decodedText) {
+    let employeeId = null;
+
+    // Try to parse JSON and extract litmosUserId
+    try {
+      const data = JSON.parse(decodedText);
+      employeeId = data.litmosUserId || data.personId || decodedText;
+    } catch (e) {
+      // Not JSON – treat whole string as ID
+      employeeId = decodedText.trim();
+    }
+
+    if (!employeeId || employeeId === "") {
+      showStatus("⚠️ Could not read employee ID from QR.", "error");
+      return;
+    }
+
+    if (checkedIn.has(employeeId)) {
+      showStatus(`ℹ️ ${employeeId} already checked in this session.`, "info");
+      return;
+    }
+
+    checkedIn.add(employeeId);
+    showStatus(`⏳ Logging ${employeeId}...`, "info");
+
+    // POST to Google Apps Script
+    https://script.google.com/macros/s/AKfycbxXEm4du1Y-8bygcL_nPiEr-zqZdgW_cP2bQP13vGiPBGfkHJsyRR2ML-OLSACtyoac-g/exec
+    .then(() => {
+      showStatus(`✅ Checked in: ${employeeId}`, "success");
+      appendLog(employeeId, true);
+    })
+    .catch(err => {
+      showStatus(`❌ Error logging ${employeeId}: ${err.message}`, "error");
+      appendLog(employeeId, false);
+      checkedIn.delete(employeeId); // allow retry
+    });
+  }
+
+  // Start camera scanner
+  const html5QrCode = new Html5Qrcode("reader");
+  html5QrCode.start(
+    { facingMode: "user" }, // CHANGED: "user" uses the front camera
+    { fps: 10, qrbox: { width: 250, height: 250 } },
+    onScanSuccess
+  ).catch(err => {
+    showStatus("❌ Camera access denied. Please allow camera permission.", "error");
+    console.error(err);
+  });
+
+</script>
+</body>
+</html>
+
