@@ -125,26 +125,39 @@
   }
 
   // Start camera scanner
-  const html5QrCode = new Html5Qrcode("reader");
-  
-  // We use videoConstraints to be more explicit for mobile browsers
-  const config = { 
-    fps: 10, 
-    qrbox: { width: 250, height: 250 },
-    videoConstraints: {
-      facingMode: "user" // specifically request the front camera
-    }
-  };
+  Html5Qrcode.getCameras().then(devices => {
+    if (devices && devices.length > 0) {
+      
+      let frontCameraId = devices[0].id; // Fallback to the first camera
+      
+      // Look through all cameras to find the front/selfie one
+      for (let i = 0; i < devices.length; i++) {
+        let name = devices[i].label.toLowerCase();
+        if (name.includes("front") || name.includes("user") || name.includes("facetime")) {
+          frontCameraId = devices[i].id;
+          break;
+        }
+      }
 
-  // We pass a dummy cameraId first, then the config
-  html5QrCode.start(
-    { facingMode: "user" }, 
-    config, 
-    onScanSuccess
-  ).catch(err => {
-    showStatus("❌ Camera failed to load. Please ensure permissions are granted.", "error");
-    console.error("Camera Error:", err);
+      // Start the scanner using the exact hardware ID
+      const html5QrCode = new Html5Qrcode("reader");
+      html5QrCode.start(
+        frontCameraId, 
+        { fps: 10, qrbox: { width: 250, height: 250 } },
+        onScanSuccess
+      ).catch(err => {
+        showStatus("❌ Failed to start camera.", "error");
+        console.error("Start error:", err);
+      });
+
+    } else {
+      showStatus("❌ No cameras found on this device.", "error");
+    }
+  }).catch(err => {
+    showStatus("❌ Camera permission denied. Please allow access.", "error");
+    console.error("Permission error:", err);
   });
+
 
 </script>
 </body>
