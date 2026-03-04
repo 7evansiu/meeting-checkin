@@ -126,13 +126,24 @@
 
   // Start camera scanner
   const html5QrCode = new Html5Qrcode("reader");
+  
+  // We use videoConstraints to be more explicit for mobile browsers
+  const config = { 
+    fps: 10, 
+    qrbox: { width: 250, height: 250 },
+    videoConstraints: {
+      facingMode: "user" // specifically request the front camera
+    }
+  };
+
+  // We pass a dummy cameraId first, then the config
   html5QrCode.start(
-    { facingMode: "user" }, // CHANGED: "user" uses the front camera
-    { fps: 10, qrbox: { width: 250, height: 250 } },
+    { facingMode: "user" }, 
+    config, 
     onScanSuccess
   ).catch(err => {
-    showStatus("❌ Camera access denied. Please allow camera permission.", "error");
-    console.error(err);
+    showStatus("❌ Camera failed to load. Please ensure permissions are granted.", "error");
+    console.error("Camera Error:", err);
   });
 
 </script>
